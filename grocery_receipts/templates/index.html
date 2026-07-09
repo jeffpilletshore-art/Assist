@@ -27,6 +27,17 @@
   </div>
 {% else %}
 
+{% if text_insights %}
+<div class="card">
+  <h2>Insights</h2>
+  <ul style="margin:0; padding-left:20px; color:var(--text-secondary); line-height:1.7;">
+    {% for line in text_insights %}
+    <li>{{ line }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
 <div class="grid-2">
   <div class="card">
     <h2>Monthly Spend</h2>
@@ -60,6 +71,37 @@
     </table>
   </div>
 </div>
+
+{% if category_by_period.periods %}
+<div class="card">
+  <h2>Spend per Food Group, by {{ "Week" if period == "week" else "Month" }}</h2>
+  <h3>
+    <a href="{{ url_for('dashboard', period='month') }}" style="{{ 'font-weight:700; color:var(--text-primary);' if period == 'month' else '' }}">Monthly</a>
+    &nbsp;·&nbsp;
+    <a href="{{ url_for('dashboard', period='week') }}" style="{{ 'font-weight:700; color:var(--text-primary);' if period == 'week' else '' }}">Weekly</a>
+  </h3>
+  <canvas id="categoryPeriodChart" height="200"></canvas>
+
+  <div style="overflow-x:auto; margin-top:16px;">
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          {% for p in category_by_period.periods %}<th class="num">{{ p }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for cat in category_by_period.categories %}
+        <tr>
+          <td>{{ cat }}</td>
+          {% for val in category_by_period.matrix[cat] %}<td class="num">${{ "%.2f"|format(val) }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 
 {% if deltas %}
 <div class="card">
@@ -185,6 +227,41 @@
       }
     }
   });
+
+  const categoryPeriod = {{ category_by_period|tojson }};
+  if (categoryPeriod.periods && categoryPeriod.periods.length) {
+    const MAX_STACK = 7;
+    let stackCategories = categoryPeriod.categories;
+    let stackMatrix = categoryPeriod.matrix;
+    if (stackCategories.length > MAX_STACK) {
+      const head = stackCategories.slice(0, MAX_STACK);
+      const rest = stackCategories.slice(MAX_STACK);
+      const otherRow = categoryPeriod.periods.map((_, i) => rest.reduce((s, c) => s + stackMatrix[c][i], 0));
+      stackCategories = head.concat(['Other']);
+      const newMatrix = {};
+      head.forEach(c => newMatrix[c] = stackMatrix[c]);
+      newMatrix['Other'] = otherRow;
+      stackMatrix = newMatrix;
+    }
+    new Chart(document.getElementById('categoryPeriodChart'), {
+      type: 'bar',
+      data: {
+        labels: categoryPeriod.periods,
+        datasets: stackCategories.map((cat, i) => ({
+          label: cat,
+          data: stackMatrix[cat],
+          backgroundColor: CHART_COLORS[i % CHART_COLORS.length],
+        })),
+      },
+      options: {
+        plugins: { legend: { position: 'bottom' } },
+        scales: {
+          x: { stacked: true, grid: { display: false } },
+          y: { stacked: true, beginAtZero: true, grid: { color: GRID_COLOR } },
+        },
+      },
+    });
+  }
 
   let itemChart = null;
   document.getElementById('itemPicker').addEventListener('change', async (e) => {

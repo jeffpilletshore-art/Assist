@@ -4,6 +4,7 @@ from datetime import date, datetime
 
 from flask import (
     Flask,
+    Response,
     flash,
     jsonify,
     redirect,
@@ -13,6 +14,7 @@ from flask import (
     url_for,
 )
 
+import export as export_module
 import insights
 from categorize import CATEGORIES, categorize
 from models import Receipt, ReceiptItem, db
@@ -53,6 +55,9 @@ def register_routes(app):
     @app.route("/")
     def dashboard():
         stats = insights.summary_stats()
+        period = request.args.get("period", "month")
+        if period not in ("month", "week"):
+            period = "month"
         return render_template(
             "index.html",
             stats=stats,
@@ -62,6 +67,9 @@ def register_routes(app):
             top_items=insights.top_items(limit=10),
             deltas=insights.month_over_month_category_deltas(),
             item_names=insights.distinct_item_names(),
+            text_insights=insights.generate_insights(),
+            category_by_period=insights.spend_by_category_by_period(period=period),
+            period=period,
         )
 
     @app.route("/uploads/<path:filename>")
@@ -184,6 +192,41 @@ def register_routes(app):
         db.session.commit()
         flash("Receipt deleted.", "success")
         return redirect(url_for("receipts_list"))
+
+    @app.route("/export")
+    def export_page():
+        return render_template("export.html")
+
+    @app.route("/export/claude.csv")
+    def export_claude_csv():
+        body = export_module.receipts_for_claude_csv()
+        return Response(
+            body,
+            mimetype="text/csv",
+            headers={"Content-Disposition": "attachment; filename=grocery-insights-export.csv"},
+        )
+
+    @app.route("/export/claude.json")
+    def export_claude_json():
+        body = export_module.receipts_for_claude_json()
+        return Response(
+            body,
+            mimetype="application/json",
+            headers={"Content-Disposition": "attachment; filename=grocery-insights-export.json"},
+        )
+
+    @app.route("/export/simplifi.csv")
+    def export_simplifi_csv():
+        granularity = request.args.get("granularity", "item")
+        if granularity not in ("item", "receipt"):
+            granularity = "item"
+        body = export_module.receipts_for_simplifi_csv(granularity=granularity)
+        filename = f"simplifi-import-{granularity}.csv"
+        return Response(
+            body,
+            mimetype="text/csv",
+            headers={"Content-Disposition": f"attachment; filename={filename}"},
+        )
 
     @app.route("/api/item-history")
     def api_item_history():

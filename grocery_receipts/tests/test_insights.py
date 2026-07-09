@@ -88,3 +88,43 @@ def test_month_over_month_deltas(app):
         assert produce["current"] == 8.0
         assert produce["previous"] == 5.0
         assert produce["change"] == 3.0
+
+
+def test_weekly_spend(app):
+    with app.app_context():
+        _add_receipt("Store A", date(2026, 1, 5), [("Item1", "Other", 10.0)])
+        _add_receipt("Store A", date(2026, 1, 6), [("Item2", "Other", 5.0)])
+        _add_receipt("Store A", date(2026, 1, 20), [("Item3", "Other", 7.0)])
+
+        result = insights.weekly_spend()
+        assert len(result) == 2
+        assert sum(w["total"] for w in result) == 22.0
+
+
+def test_spend_by_category_by_period_month(app):
+    with app.app_context():
+        _add_receipt(
+            "Store A", date(2026, 1, 5),
+            [("Bananas", "Produce", 5.0), ("Milk", "Dairy & Eggs", 3.0)],
+        )
+        _add_receipt("Store A", date(2026, 2, 5), [("Bananas", "Produce", 8.0)])
+
+        result = insights.spend_by_category_by_period(period="month")
+        assert result["periods"] == ["2026-01", "2026-02"]
+        assert "Produce" in result["categories"]
+        produce_idx = result["categories"].index("Produce")
+        assert result["categories"][0] == "Produce"  # ranked by total spend, Produce highest
+        assert result["matrix"]["Produce"] == [5.0, 8.0]
+        assert result["matrix"]["Dairy & Eggs"] == [3.0, 0.0]
+
+
+def test_generate_insights_smoke(app):
+    with app.app_context():
+        assert insights.generate_insights() == []  # no data yet
+
+        _add_receipt("Trader Joe's", date(2026, 1, 5), [("Bananas", "Produce", 5.0)])
+        _add_receipt("Safeway", date(2026, 2, 5), [("Bananas", "Produce", 12.0)])
+
+        result = insights.generate_insights()
+        assert len(result) > 0
+        assert all(isinstance(line, str) for line in result)
