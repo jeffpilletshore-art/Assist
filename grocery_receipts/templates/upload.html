@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Scan Receipt · Grocery Insights{% endblock %}
+{% block content %}
+<div class="card" style="max-width:640px;">
+  <h2>Scan a Grocery Receipt</h2>
+  <h3>Upload a photo or PDF and we'll pull out the store, date, and line items automatically.</h3>
+  <form class="upload-form" method="post" action="{{ url_for('upload_receipt') }}" enctype="multipart/form-data">
+    <div class="dropzone">
+      <input type="file" name="receipt_file" accept="image/*,.pdf" required>
+      <p style="margin-top:10px; font-size:0.8rem;">JPG, PNG, or PDF — up to 16MB</p>
+    </div>
+    <button type="submit" class="btn btn-primary">Scan Receipt</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Export · Grocery Insights{% endblock %}
+{% block content %}
+
+<div class="card">
+  <h2>Export for Claude</h2>
+  <h3>A full dump of every receipt and line item — upload it to a Claude conversation to ask follow-up questions about your spending.</h3>
+  <p>
+    <a class="btn" href="{{ url_for('export_claude_csv') }}">Download CSV</a>
+    <a class="btn" href="{{ url_for('export_claude_json') }}">Download JSON</a>
+  </p>
+</div>
+
+<div class="card">
+  <h2>Export for Quicken Simplifi</h2>
+  <h3>CSV formatted for Simplifi's manual transaction import (Date, Payee, Amount, Category, Tags, Notes).</h3>
+
+  <p><strong>Per item</strong> — one row per grocery item, so each purchase lands in Simplifi already split by category (Produce, Dairy &amp; Eggs, Meat &amp; Seafood, etc). This is Simplifi's own recommended way to import category splits, since their CSV import only supports one category per row.</p>
+  <p><a class="btn" href="{{ url_for('export_simplifi_csv', granularity='item') }}">Download per-item CSV</a></p>
+
+  <p style="margin-top:18px;"><strong>Per receipt</strong> — one row per receipt, categorized simply as "Groceries", with the full amount charged. Use this instead if you already import bank/card transactions into Simplifi and don't want the per-item rows to double-count against those.</p>
+  <p><a class="btn" href="{{ url_for('export_simplifi_csv', granularity='receipt') }}">Download per-receipt CSV</a></p>
+
+  <details style="margin-top:18px;">
+    <summary style="cursor:pointer; color:var(--text-muted);">Import notes</summary>
+    <ul style="color:var(--text-secondary); font-size:0.9rem;">
+      <li>In Simplifi, use <em>Add Transactions via CSV</em> (web app only) and upload the file.</li>
+      <li>Simplifi only assigns a category if one with that exact name already exists in your account — create matching categories first (e.g. Produce, Dairy &amp; Eggs, Meat &amp; Seafood, Bakery, Frozen, Pantry, Beverages, Snacks, Household, Personal Care, Alcohol) or the rows will import as "Uncategorized".</li>
+      <li>If you also sync this card/account via bank connection, importing the per-item CSV as well will double-count spending — use the per-receipt export in that case, or delete the corresponding synced transaction first.</li>
+    </ul>
+  </details>
+</div>
+{% endblock %}

@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Grocery Insights{% endblock %}
+{% block content %}
+
+<div class="kpi-row">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Spent</div>
+    <div class="kpi-value">${{ "%.2f"|format(stats.total_spent) }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Receipts Scanned</div>
+    <div class="kpi-value">{{ stats.receipt_count }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Avg per Receipt</div>
+    <div class="kpi-value">${{ "%.2f"|format(stats.avg_receipt) }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Top Category</div>
+    <div class="kpi-value">{{ stats.top_category or "—" }}</div>
+  </div>
+</div>
+
+{% if stats.receipt_count == 0 %}
+  <div class="card empty-state">
+    <p>No receipts yet. <a href="{{ url_for('upload_form') }}">Scan your first receipt</a> to see spending insights here.</p>
+  </div>
+{% else %}
+
+{% if text_insights %}
+<div class="card">
+  <h2>Insights</h2>
+  <ul style="margin:0; padding-left:20px; color:var(--text-secondary); line-height:1.7;">
+    {% for line in text_insights %}
+    <li>{{ line }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Monthly Spend</h2>
+    <canvas id="monthlyChart" height="180"></canvas>
+  </div>
+  <div class="card">
+    <h2>Spend by Category</h2>
+    <canvas id="categoryChart" height="180"></canvas>
+    <div class="legend" id="categoryLegend"></div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Spend by Store</h2>
+    <canvas id="storeChart" height="200"></canvas>
+  </div>
+  <div class="card">
+    <h2>Top Items</h2>
+    <table>
+      <thead><tr><th>Item</th><th class="num">Times Bought</th><th class="num">Total Spent</th></tr></thead>
+      <tbody>
+        {% for item in top_items %}
+        <tr>
+          <td>{{ item.name }}</td>
+          <td class="num">{{ item.times_purchased }}</td>
+          <td class="num">${{ "%.2f"|format(item.total) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if category_by_period.periods %}
+<div class="card">
+  <h2>Spend per Food Group, by {{ "Week" if period == "week" else "Month" }}</h2>
+  <h3>
+    <a href="{{ url_for('dashboard', period='month') }}" style="{{ 'font-weight:700; color:var(--text-primary);' if period == 'month' else '' }}">Monthly</a>
+    &nbsp;·&nbsp;
+    <a href="{{ url_for('dashboard', period='week') }}" style="{{ 'font-weight:700; color:var(--text-primary);' if period == 'week' else '' }}">Weekly</a>
+  </h3>
+  <canvas id="categoryPeriodChart" height="200"></canvas>
+
+  <div style="overflow-x:auto; margin-top:16px;">
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          {% for p in category_by_period.periods %}<th class="num">{{ p }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for cat in category_by_period.categories %}
+        <tr>
+          <td>{{ cat }}</td>
+          {% for val in category_by_period.matrix[cat] %}<td class="num">${{ "%.2f"|format(val) }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if deltas %}
+<div class="card">
+  <h2>Month-over-Month Category Trends</h2>
+  <h3>Compared to the previous month</h3>
+  <table>
+    <thead><tr><th>Category</th><th class="num">This Month</th><th class="num">Last Month</th><th class="num">Change</th></tr></thead>
+    <tbody>
+      {% for d in deltas[:8] %}
+      <tr>
+        <td>{{ d.category }}</td>
+        <td class="num">${{ "%.2f"|format(d.current) }}</td>
+        <td class="num">${{ "%.2f"|format(d.previous) }}</td>
+        <td class="num {{ 'delta-up' if d.change > 0 else 'delta-down' if d.change < 0 else '' }}">
+          {{ "+" if d.change > 0 else "" }}${{ "%.2f"|format(d.change) }}
+          {% if d.pct_change is not none %}({{ "+" if d.pct_change > 0 else "" }}{{ d.pct_change }}%){% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Price History Lookup</h2>
+  <h3>See how the price of a specific item has changed over time</h3>
+  <div class="item-picker">
+    <select id="itemPicker">
+      <option value="">Choose an item…</option>
+      {% for name in item_names %}
+      <option value="{{ name }}">{{ name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <canvas id="itemHistoryChart" height="140"></canvas>
+</div>
+
+<script>
+  const CHART_COLORS = [
+    getComputedStyle(document.documentElement).getPropertyValue('--series-1').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--series-2').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--series-3').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--series-4').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--series-5').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--series-6').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--series-7').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--series-8').trim(),
+  ];
+  const GRID_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--gridline').trim();
+  const TEXT_MUTED = getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim();
+
+  Chart.defaults.color = TEXT_MUTED;
+  Chart.defaults.font.family = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+  const monthlyData = {{ monthly|tojson }};
+  new Chart(document.getElementById('monthlyChart'), {
+    type: 'line',
+    data: {
+      labels: monthlyData.map(d => d.month),
+      datasets: [{
+        label: 'Spend',
+        data: monthlyData.map(d => d.total),
+        borderColor: CHART_COLORS[0],
+        backgroundColor: CHART_COLORS[0] + '22',
+        borderWidth: 2,
+        pointRadius: 3,
+        fill: true,
+        tension: 0.25,
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, grid: { color: GRID_COLOR } }
+      }
+    }
+  });
+
+  // Cap categorical slices at 7 + "Other" bucket so we never invent a 9th hue.
+  const rawCategories = {{ categories|tojson }};
+  const MAX_SLICES = 7;
+  let catLabels, catValues;
+  if (rawCategories.length > MAX_SLICES) {
+    const head = rawCategories.slice(0, MAX_SLICES);
+    const restTotal = rawCategories.slice(MAX_SLICES).reduce((s, c) => s + c.total, 0);
+    catLabels = head.map(c => c.category).concat(['Other']);
+    catValues = head.map(c => c.total).concat([restTotal]);
+  } else {
+    catLabels = rawCategories.map(c => c.category);
+    catValues = rawCategories.map(c => c.total);
+  }
+  new Chart(document.getElementById('categoryChart'), {
+    type: 'doughnut',
+    data: {
+      labels: catLabels,
+      datasets: [{ data: catValues, backgroundColor: CHART_COLORS, borderColor: getComputedStyle(document.documentElement).getPropertyValue('--surface-1').trim(), borderWidth: 2 }]
+    },
+    options: { plugins: { legend: { display: false } } }
+  });
+  const legendEl = document.getElementById('categoryLegend');
+  catLabels.forEach((label, i) => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<span class="legend-swatch" style="background:${CHART_COLORS[i % CHART_COLORS.length]}"></span>${label}`;
+    legendEl.appendChild(item);
+  });
+
+  const storeData = {{ stores|tojson }};
+  new Chart(document.getElementById('storeChart'), {
+    type: 'bar',
+    data: {
+      labels: storeData.map(d => d.store),
+      datasets: [{ data: storeData.map(d => d.total), backgroundColor: CHART_COLORS[0], borderRadius: 4 }]
+    },
+    options: {
+      indexAxis: 'y',
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { beginAtZero: true, grid: { color: GRID_COLOR } },
+        y: { grid: { display: false } }
+      }
+    }
+  });
+
+  const categoryPeriod = {{ category_by_period|tojson }};
+  if (categoryPeriod.periods && categoryPeriod.periods.length) {
+    const MAX_STACK = 7;
+    let stackCategories = categoryPeriod.categories;
+    let stackMatrix = categoryPeriod.matrix;
+    if (stackCategories.length > MAX_STACK) {
+      const head = stackCategories.slice(0, MAX_STACK);
+      const rest = stackCategories.slice(MAX_STACK);
+      const otherRow = categoryPeriod.periods.map((_, i) => rest.reduce((s, c) => s + stackMatrix[c][i], 0));
+      stackCategories = head.concat(['Other']);
+      const newMatrix = {};
+      head.forEach(c => newMatrix[c] = stackMatrix[c]);
+      newMatrix['Other'] = otherRow;
+      stackMatrix = newMatrix;
+    }
+    new Chart(document.getElementById('categoryPeriodChart'), {
+      type: 'bar',
+      data: {
+        labels: categoryPeriod.periods,
+        datasets: stackCategories.map((cat, i) => ({
+          label: cat,
+          data: stackMatrix[cat],
+          backgroundColor: CHART_COLORS[i % CHART_COLORS.length],
+        })),
+      },
+      options: {
+        plugins: { legend: { position: 'bottom' } },
+        scales: {
+          x: { stacked: true, grid: { display: false } },
+          y: { stacked: true, beginAtZero: true, grid: { color: GRID_COLOR } },
+        },
+      },
+    });
+  }
+
+  let itemChart = null;
+  document.getElementById('itemPicker').addEventListener('change', async (e) => {
+    const name = e.target.value;
+    if (!name) return;
+    const res = await fetch(`/api/item-history?name=${encodeURIComponent(name)}`);
+    const history = await res.json();
+    const ctx = document.getElementById('itemHistoryChart');
+    if (itemChart) itemChart.destroy();
+    itemChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: history.map(h => h.date),
+        datasets: [{
+          label: name,
+          data: history.map(h => h.unit_price),
+          borderColor: CHART_COLORS[1],
+          backgroundColor: CHART_COLORS[1] + '22',
+          borderWidth: 2,
+          pointRadius: 4,
+          fill: true,
+          tension: 0.15,
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { display: false } },
+          y: { beginAtZero: false, grid: { color: GRID_COLOR } }
+        }
+      }
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}

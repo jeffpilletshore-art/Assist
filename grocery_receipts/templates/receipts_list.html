@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Receipts · Grocery Insights{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>All Receipts</h2>
+  {% if receipts %}
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Store</th><th class="num">Items</th><th class="num">Total</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for r in receipts %}
+      <tr>
+        <td>{{ r.purchase_date }}</td>
+        <td><a href="{{ url_for('receipt_detail', receipt_id=r.id) }}">{{ r.store_name }}</a></td>
+        <td class="num">{{ r.items|length }}</td>
+        <td class="num">${{ "%.2f"|format(r.total if r.total is not none else r.items_total) }}</td>
+        <td><a href="{{ url_for('receipt_detail', receipt_id=r.id) }}">View</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <p>No receipts yet. <a href="{{ url_for('upload_form') }}">Scan your first receipt</a>.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
