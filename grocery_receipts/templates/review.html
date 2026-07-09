@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Review Receipt · Grocery Insights{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Review Parsed Receipt</h2>
+  <h3>Double-check what we read off the receipt — fix anything before saving.</h3>
+
+  {% if image_filename %}
+  <img class="receipt-thumb" src="{{ url_for('uploaded_file', filename=image_filename) }}" alt="Uploaded receipt">
+  {% endif %}
+
+  <form class="review-form" method="post" action="{{ url_for('save_receipt') }}">
+    <input type="hidden" name="image_filename" value="{{ image_filename }}">
+    <input type="hidden" name="raw_text" value="{{ raw_text }}">
+
+    <div class="field-row">
+      <div class="field">
+        <label for="store_name">Store</label>
+        <input type="text" id="store_name" name="store_name" value="{{ parsed.store_name }}" required>
+      </div>
+      <div class="field">
+        <label for="purchase_date">Date</label>
+        <input type="date" id="purchase_date" name="purchase_date" value="{{ parsed.purchase_date.isoformat() if parsed.purchase_date else today }}" required>
+      </div>
+      <div class="field">
+        <label for="total">Total</label>
+        <input type="number" step="0.01" id="total" name="total" value="{{ parsed.total if parsed.total is not none else '' }}">
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="subtotal">Subtotal (optional)</label>
+        <input type="number" step="0.01" id="subtotal" name="subtotal" value="{{ parsed.subtotal if parsed.subtotal is not none else '' }}">
+      </div>
+      <div class="field">
+        <label for="tax">Tax (optional)</label>
+        <input type="number" step="0.01" id="tax" name="tax" value="{{ parsed.tax if parsed.tax is not none else '' }}">
+      </div>
+    </div>
+
+    <h3 style="margin-top:24px;">Items ({{ parsed['items']|length }})</h3>
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th style="width:90px;">Qty</th>
+          <th style="width:110px;">Unit Price</th>
+          <th style="width:110px;">Total</th>
+          <th style="width:160px;">Category</th>
+          <th style="width:36px;"></th>
+        </tr>
+      </thead>
+      <tbody id="itemsBody">
+        {% for item in parsed['items'] %}
+        <tr>
+          <td>
+            <input type="text" name="item_name[]" value="{{ item.name }}" required>
+          </td>
+          <td><input type="number" step="0.01" name="item_quantity[]" value="{{ item.quantity }}"></td>
+          <td><input type="number" step="0.01" name="item_unit_price[]" value="{{ item.unit_price }}"></td>
+          <td><input type="number" step="0.01" name="item_total_price[]" value="{{ item.total_price }}"></td>
+          <td>
+            <select name="item_category[]">
+              {% for cat in categories %}
+              <option value="{{ cat }}" {{ "selected" if cat == item.category else "" }}>{{ cat }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td><button type="button" class="remove-item" onclick="removeRow(this)" title="Remove item">&times;</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <p><button type="button" class="btn" onclick="addRow()">+ Add Item</button></p>
+
+    {% if not parsed['items'] %}
+    <p style="color:var(--text-muted);">We couldn't confidently detect any line items. Add them manually above, or check the raw OCR text below.</p>
+    {% endif %}
+
+    <p><button type="submit" class="btn btn-primary">Save Receipt</button></p>
+  </form>
+
+  <details style="margin-top:20px;">
+    <summary style="cursor:pointer; color:var(--text-muted);">Raw OCR text</summary>
+    <pre style="white-space:pre-wrap; font-size:0.8rem; color:var(--text-secondary);">{{ raw_text }}</pre>
+  </details>
+</div>
+
+<template id="rowTemplate">
+  <tr>
+    <td><input type="text" name="item_name[]" value="" required></td>
+    <td><input type="number" step="0.01" name="item_quantity[]" value="1"></td>
+    <td><input type="number" step="0.01" name="item_unit_price[]" value=""></td>
+    <td><input type="number" step="0.01" name="item_total_price[]" value=""></td>
+    <td>
+      <select name="item_category[]">
+        {% for cat in categories %}
+        <option value="{{ cat }}">{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td><button type="button" class="remove-item" onclick="removeRow(this)" title="Remove item">&times;</button></td>
+  </tr>
+</template>
+
+<script>
+  function addRow() {
+    const tpl = document.getElementById('rowTemplate');
+    const row = tpl.content.cloneNode(true);
+    document.getElementById('itemsBody').appendChild(row);
+  }
+  function removeRow(btn) {
+    btn.closest('tr').remove();
+  }
+</script>
+{% endblock %}

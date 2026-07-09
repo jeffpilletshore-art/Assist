@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ receipt.store_name }} · Grocery Insights{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>{{ receipt.store_name }}</h2>
+  <p class="store-tag">{{ receipt.purchase_date }}</p>
+
+  {% if receipt.image_filename %}
+  <img class="receipt-thumb" src="{{ url_for('uploaded_file', filename=receipt.image_filename) }}" alt="Receipt image">
+  {% endif %}
+
+  <table>
+    <thead>
+      <tr><th>Item</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Total</th><th>Category</th></tr>
+    </thead>
+    <tbody>
+      {% for item in receipt.items %}
+      <tr>
+        <td>{{ item.name }}</td>
+        <td class="num">{{ item.quantity }}</td>
+        <td class="num">{{ "$%.2f"|format(item.unit_price) if item.unit_price is not none else "—" }}</td>
+        <td class="num">${{ "%.2f"|format(item.total_price) }}</td>
+        <td>{{ item.category }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table style="margin-top:10px; max-width:300px;">
+    <tbody>
+      {% if receipt.subtotal is not none %}
+      <tr><td>Subtotal</td><td class="num">${{ "%.2f"|format(receipt.subtotal) }}</td></tr>
+      {% endif %}
+      {% if receipt.tax is not none %}
+      <tr><td>Tax</td><td class="num">${{ "%.2f"|format(receipt.tax) }}</td></tr>
+      {% endif %}
+      <tr><td><strong>Total</strong></td><td class="num"><strong>${{ "%.2f"|format(receipt.total if receipt.total is not none else receipt.items_total) }}</strong></td></tr>
+    </tbody>
+  </table>
+
+  <form method="post" action="{{ url_for('delete_receipt', receipt_id=receipt.id) }}" style="margin-top:20px;" onsubmit="return confirm('Delete this receipt?');">
+    <button type="submit" class="btn btn-danger">Delete Receipt</button>
+  </form>
+</div>
+{% endblock %}
